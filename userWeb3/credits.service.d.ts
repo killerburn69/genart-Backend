@@ -1,0 +1,36 @@
+import { OnModuleInit } from '@nestjs/common';
+import { ethers } from 'ethers';
+import { UserWeb3Repository } from './repositories';
+import { TransactionLogsRepository } from '@/transactionLogs/repositories';
+import { ConfigService } from '@nestjs/config';
+import { TransactionLogsEntity } from '@/transactionLogs/entities';
+export declare class CreditService implements OnModuleInit {
+    private readonly userWeb3Repository;
+    private readonly transactionLogRepository;
+    private configService;
+    private readonly logger;
+    private provider;
+    private contract;
+    private contractAddress;
+    private isListening;
+    private lastProcessedBlock;
+    constructor(userWeb3Repository: UserWeb3Repository, transactionLogRepository: TransactionLogsRepository, configService: ConfigService);
+    onModuleInit(): Promise<void>;
+    private initializeLastProcessedBlock;
+    private isEventLog;
+    startEventListener(): Promise<void>;
+    startPollingEventListener(): Promise<void>;
+    private pollForNewEvents;
+    private handleCreditBoughtEvent;
+    private processEventAtomically;
+    addCreditsToUser(walletAddress: string, amount: number): Promise<any>;
+    syncUserCreditsWithBlockchain(walletAddress: string): Promise<any>;
+    private logTransaction;
+    getTransactionHistory(walletAddress: string, limit?: number): Promise<TransactionLogsEntity[]>;
+    private syncMissedEvents;
+    private sleep;
+    syncAllUsers(): Promise<void>;
+    debugCheckEvents(fromBlock?: number, toBlock?: number): Promise<(ethers.Log | ethers.EventLog)[]>;
+    fixDuplicateCredits(): Promise<void>;
+    cleanupDuplicateTransactionLogs(): Promise<void>;
+}
