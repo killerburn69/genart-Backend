@@ -1,106 +1,108 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
 import { join } from 'path';
-import { CitiesModule } from './cities/cities.module';
-import { UsersModule } from './users/users.module';
-import { AuthModule } from './auth/auth.module';
-import { UploadModule } from './upload/upload.module';
+
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+
+// Middleware
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
-import { AuditLog } from './common/entities/audit-log.entity';
+
+// Modules
+import { AuthWeb3Module } from './authWeb3/authWeb3.module';
+import { UserWeb3Module } from './userWeb3/userWeb3.module';
+import { TransactionLogsModule } from './transactionLogs/transactionLogs.module';
+import { UserInventoryModule } from './userInventory/userInventory.module';
+import { CloudinaryModule } from './cloudinary/cloudinary.module';
+// import { CitiesModule } from './cities/cities.module';
+// import { UsersModule } from './users/users.module';
+// import { AuthModule } from './auth/auth.module';
+// import { UploadModule } from './upload/upload.module';
 
 @Module({
   imports: [
+    // Load .env
     ConfigModule.forRoot({ isGlobal: true }),
+
+    // Throttler (rate limiting)
     ThrottlerModule.forRoot([
       {
         name: 'short',
         ttl: 1000, // 1 second
-        limit: 3, // 3 requests per second
+        limit: 3,  // 3 requests / second
       },
       {
         name: 'medium',
         ttl: 10000, // 10 seconds
-        limit: 20, // 20 requests per 10 seconds
+        limit: 20,  // 20 requests / 10 seconds
       },
       {
         name: 'long',
         ttl: 60000, // 1 minute
-        limit: 100, // 100 requests per minute
+        limit: 100, // 100 requests / minute
       },
     ]),
+
+    // Database connection
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => {
+        const isProd = configService.get<string>('NODE_ENV') === 'production';
         const databaseUrl = configService.get<string>('DATABASE_URL');
 
-        // If DATABASE_URL is provided (production), use it
-        if (databaseUrl) {
-          console.log('Using DATABASE_URL for connection');
-          return {
-            type: 'postgres',
-            url: databaseUrl,
-            entities: [join(process.cwd(), 'dist', '**', '*.entity{.ts,.js}')],
-            autoLoadEntities: true,
-            // Remove synchronize in production and use migrations instead
-            synchronize: false, // Always false in production
-            // Migration configuration
-            migrations: [
-              join(process.cwd(), 'dist', 'migrations', '*.{ts,js}'),
-            ],
-            migrationsTableName: 'migrations',
-            migrationsRun:
-              configService.get<string>('NODE_ENV') === 'production',
-            logging: configService.get<string>('NODE_ENV') === 'development',
-            ssl:
-              configService.get<string>('NODE_ENV') === 'production'
-                ? { rejectUnauthorized: false }
-                : false,
-          };
-        }
+        console.log(`DB mode: ${isProd ? 'production' : 'development'}`);
 
-        // Fallback to individual variables (development)
-        console.log('Using individual DB variables for connection');
-        console.log('DB_HOST:', configService.get('DB_HOST'));
         return {
           type: 'postgres',
-          host: configService.get<string>('DB_HOST'),
-          port: configService.get<number>('DB_PORT'),
-          username: configService.get<string>('DB_USERNAME'),
-          password: configService.get<string>('DB_PASSWORD'),
-          database: configService.get<string>('DB_NAME'),
-          entities: [join(process.cwd(), 'dist', '**', '*.entity{.ts,.js}')],
-          autoLoadEntities: true,
-          synchronize: configService.get<string>('NODE_ENV') === 'development',
-          migrations: [join(process.cwd(), 'dist', 'migrations', '*.{ts,js}')],
+          url: databaseUrl || undefined,
+          host: databaseUrl ? undefined : configService.get<string>('DB_HOST'),
+          port: databaseUrl ? undefined : configService.get<number>('DB_PORT'),
+          username: databaseUrl ? undefined : configService.get<string>('DB_USERNAME'),
+          password: databaseUrl ? undefined : configService.get<string>('DB_PASSWORD'),
+          database: databaseUrl ? undefined : configService.get<string>('DB_NAME'),
+
+          // Entities & migrations
+          entities: [join(__dirname, '**', '*.entity.{ts,js}')],
+          migrations: [join(__dirname, 'migrations/*.{ts,js}')],
           migrationsTableName: 'migrations',
-          migrationsRun: false,
-          logging: configService.get<string>('NODE_ENV') === 'development',
+
+          // Auto load entities when importing TypeOrmModule.forFeature()
+          autoLoadEntities: true,
+
+          // Sync schema chỉ bật ở dev
+          synchronize: !isProd,
+
+          // Run migrations automatically ở production (optional)
+          migrationsRun: isProd,
+
+          logging: !isProd,
+          ssl: isProd ? { rejectUnauthorized: false } : false,
         };
       },
     }),
-    TypeOrmModule.forFeature([AuditLog]),
-    CitiesModule,
-    UsersModule,
-    AuthModule,
-    UploadModule,
+
+    // Domain modules
+    AuthWeb3Module,
+    UserWeb3Module,
+    CloudinaryModule
+    // TransactionLogsModule,
+    // UserInventoryModule,
   ],
   controllers: [AppController],
   providers: [
     AppService,
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: ThrottlerGuard, // apply global throttling guard
     },
   ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(LoggerMiddleware).forRoutes('*');
+    consumer.apply(LoggerMiddleware).forRoutes('*'); // global middleware
   }
 }

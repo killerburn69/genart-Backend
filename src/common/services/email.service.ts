@@ -16,14 +16,14 @@ export class EmailService {
     });
   }
 
-  async sendPasswordResetEmail(email: string, resetToken: string): Promise<void> {
-    const resetUrl = `http://localhost:3001/reset-password?token=${resetToken}`;
+  async sendPasswordResetEmail(email: string, otp: string): Promise<void> {
+    // const resetUrl = `http://localhost:3001/reset-password?token=${resetToken}`;
     
     const mailOptions = {
       from: this.configService.get<string>('EMAIL_USER'),
       to: email,
       subject: 'Password Reset Request',
-      text: `You requested a password reset. Click the link below to reset your password:\n\n${resetUrl}\n\nThis link will expire in 15 minutes.\n\nIf you didn't request this, please ignore this email.`,
+      text: `Here is your otp code to reset password: ${otp}`,
     };
 
     await this.transporter.sendMail(mailOptions);
